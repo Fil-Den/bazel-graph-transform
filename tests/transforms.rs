@@ -180,12 +180,7 @@ fn aggregation_distinguishes_repositories_and_relationship_kinds() {
     );
     apply(&mut graph, &[Transform::GroupByPackage]).unwrap();
     assert_eq!((graph.node_count(), graph.edge_count()), (5, 4));
-    let members = graph
-        .node("package://lib")
-        .unwrap()
-        .aggregate
-        .as_ref()
-        .unwrap();
+    let members = graph.node("//lib").unwrap().aggregate.as_ref().unwrap();
     assert_eq!(members.member_count, 3);
     assert_eq!(
         members
@@ -195,17 +190,12 @@ fn aggregation_distinguishes_repositories_and_relationship_kinds() {
             .collect::<Vec<&str>>(),
         ["//lib:main", "//lib:next", "//lib:out"]
     );
-    for key in [
-        "package://",
-        "package://app",
-        "package:@repo//lib",
-        "package:@@repo//lib",
-    ] {
+    for key in ["//", "//app", "@repo//lib", "@@repo//lib"] {
         assert!(graph.node(key).is_some());
     }
     let counts: BTreeMap<_, _> = graph
         .edges()
-        .filter(|edge| edge.target.label.as_ref() == "package://app")
+        .filter(|edge| edge.target.label.as_ref() == "//app")
         .map(|edge| (edge.edge.kind, edge.edge.original_count))
         .collect();
     assert_eq!(
@@ -245,7 +235,7 @@ fn merging_a_prefix_preserves_outside_targets_and_redirects_edges() {
     let prefix = "//lib".parse().unwrap();
     apply(&mut graph, &[Transform::MergeByPrefix(prefix)]).unwrap();
     assert_eq!((graph.node_count(), graph.edge_count()), (3, 5));
-    let merged = graph.node("package://lib").unwrap();
+    let merged = graph.node("//lib").unwrap();
     assert_eq!(merged.package, "lib");
     assert_eq!(merged.aggregate.as_ref().unwrap().member_count, 3);
     assert_eq!(graph.node("//library:keep").unwrap().kind, NodeKind::Rule);
@@ -263,18 +253,12 @@ fn merging_a_prefix_preserves_outside_targets_and_redirects_edges() {
             )
         })
         .collect();
+    assert_eq!(edges[&("//lib", "//library:keep", EdgeKind::Dependency)], 2);
     assert_eq!(
-        edges[&("package://lib", "//library:keep", EdgeKind::Dependency)],
-        2
-    );
-    assert_eq!(
-        edges[&("package://lib", "//library:keep", EdgeKind::GeneratedBy)],
+        edges[&("//lib", "//library:keep", EdgeKind::GeneratedBy)],
         1
     );
-    assert_eq!(
-        edges[&("//library:keep", "package://lib", EdgeKind::Dependency)],
-        2
-    );
+    assert_eq!(edges[&("//library:keep", "//lib", EdgeKind::Dependency)], 2);
     assert_eq!(
         edges[&("//library:keep", "//library:keep", EdgeKind::Dependency)],
         1
@@ -286,7 +270,7 @@ fn merging_a_prefix_preserves_outside_targets_and_redirects_edges() {
         &[Transform::ExcludeByPrefix("//lib".parse().unwrap())],
     )
     .unwrap();
-    assert!(graph.node("package://lib").is_none());
+    assert!(graph.node("//lib").is_none());
     assert_eq!((graph.node_count(), graph.edge_count()), (2, 2));
     assert_invariants(&graph);
 }
@@ -314,12 +298,7 @@ fn merging_by_depth_preserves_provenance_from_earlier_merges() {
     for graph in [&mut direct, &mut staged] {
         apply(graph, &[Transform::MergeByPackageDepth(3)]).unwrap();
         assert_eq!((graph.node_count(), graph.edge_count()), (4, 1));
-        let members = graph
-            .node("package://a/b/c")
-            .unwrap()
-            .aggregate
-            .as_ref()
-            .unwrap();
+        let members = graph.node("//a/b/c").unwrap().aggregate.as_ref().unwrap();
         assert_eq!(members.member_count, 3);
         assert_eq!(
             members
@@ -329,11 +308,11 @@ fn merging_by_depth_preserves_provenance_from_earlier_merges() {
                 .collect::<Vec<&str>>(),
             ["//a/b/c/d/e:f", "//a/b/c/d:g", "//a/b/c:h"]
         );
-        assert!(graph.node("package:@r//a/b/c").is_some());
-        assert!(graph.node("package://").is_some());
+        assert!(graph.node("@r//a/b/c").is_some());
+        assert!(graph.node("//").is_some());
         let edge = graph.edges().next().unwrap();
-        assert_eq!(edge.source.label.as_ref(), "package://a/b/c");
-        assert_eq!(edge.target.label.as_ref(), "package://a/b");
+        assert_eq!(edge.source.label.as_ref(), "//a/b/c");
+        assert_eq!(edge.target.label.as_ref(), "//a/b");
         assert_eq!(edge.edge.original_count, 3);
         assert_invariants(graph);
     }
@@ -342,7 +321,7 @@ fn merging_by_depth_preserves_provenance_from_earlier_merges() {
     assert_eq!((staged.node_count(), staged.edge_count()), (2, 0));
     assert_eq!(
         staged
-            .node("package://")
+            .node("//")
             .unwrap()
             .aggregate
             .as_ref()
@@ -350,7 +329,7 @@ fn merging_by_depth_preserves_provenance_from_earlier_merges() {
             .member_count,
         5
     );
-    assert!(staged.node("package:@r//").is_some());
+    assert!(staged.node("@r//").is_some());
     assert_invariants(&staged);
 }
 
@@ -399,7 +378,7 @@ fn reduction_preserves_aggregate_edge_weights() {
     assert_eq!(
         graph
             .edges()
-            .find(|edge| edge.source.label.as_ref() == "package://a")
+            .find(|edge| edge.source.label.as_ref() == "//a")
             .unwrap()
             .edge
             .original_count,

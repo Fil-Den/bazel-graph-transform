@@ -53,11 +53,11 @@ publishes the CX2 file after the entire conversion succeeds.
 | `exclude-rule-classes=genrule` | Remove rules of the listed classes. |
 | `keep-package=//lib` | Keep this package and its descendants in the specified repository. `//lib` matches `//lib/sub`. |
 | `exclude-by-prefix=//vendor` | Remove this package and its descendants in the specified repository. |
-| `merge-by-prefix=//lib` | Merge this package and its descendants into `package://lib`. Targets outside the subtree keep their identities. |
-| `merge-by-package-depth=3` | Group by repository and the first three package segments. For example, `//a/b/c/d/e:f` becomes `package://a/b/c`. Shorter package paths use their full path. Depth zero groups by repository. |
+| `merge-by-prefix=//lib` | Merge this package and its descendants into `//lib`. Targets outside the subtree keep their identities. |
+| `merge-by-package-depth=3` | Group by repository and the first three package segments. For example, `//a/b/c/d/e:f` becomes `//a/b/c`. Shorter package paths use their full path. Depth zero groups by repository. |
 | `deps=//app:main,5` | Follow outgoing edges up to the specified depth from the exact root label. |
 | `rdeps=//lib:core,5` | Follow incoming edges up to the specified depth from the exact root label. |
-| `group-by-package` | Group by repository and package. |
+| `group-by-package` | Group by repository and package. For example, `//lib:core` becomes `//lib` and `@repo//lib:core` becomes `@repo//lib`. |
 | `transitive-reduction` | Remove redundant direct edges from a dependency-only DAG. |
 
 Filters and traversals keep the induced subgraph, including isolated matching

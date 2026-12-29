@@ -36,7 +36,7 @@ pub(super) fn merge<'a>(
         let group = match groups.entry(key) {
             Entry::Occupied(entry) => *entry.get(),
             Entry::Vacant(entry) => *entry.insert(grouped.add_node(Node {
-                label: Arc::from(format!("package:{}//{}", key.0.unwrap_or(""), key.1)),
+                label: Arc::from(format!("{}//{}", key.0.unwrap_or(""), key.1)),
                 kind: NodeKind::Aggregate,
                 repository: member.repository.clone(),
                 package: package.to_owned(),
