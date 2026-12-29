@@ -1,0 +1,7 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "helper",
+    srcs = ["helper.cc"],
+    visibility = ["//visibility:public"],
+)

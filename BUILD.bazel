@@ -1,0 +1,47 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_doc_test", "rust_library", "rust_test")
+
+exports_files(["Cargo.Bazel.lock", "crate-universe.lock.json", "rustfmt.toml"])
+
+rust_library(
+    name = "bazel_graph_lib",
+    srcs = glob(["src/**/*.rs"], exclude = ["src/bin/**"]),
+    compile_data = ["//proto:query_schema"],
+    crate_name = "bazel_graph",
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//proto:bazel_query_proto",
+        "@crates//:petgraph",
+        "@crates//:prost",
+        "@crates//:prost-types",
+        "@crates//:serde",
+        "@crates//:serde_json",
+        "@crates//:thiserror",
+    ],
+)
+
+rust_binary(
+    name = "bazel_graph_cli",
+    srcs = ["src/bin/bazel-graph.rs"],
+    binary_name = "bazel-graph",
+    edition = "2021",
+    rustc_env = {"CARGO_PKG_VERSION": module_version()},
+    visibility = ["//visibility:public"],
+    deps = [
+        ":bazel_graph_lib",
+        "@crates//:clap",
+        "@crates//:tempfile",
+    ],
+)
+
+rust_test(
+    name = "unit_test",
+    size = "small",
+    crate = ":bazel_graph_lib",
+)
+
+rust_doc_test(
+    name = "doc_test",
+    size = "small",
+    crate = ":bazel_graph_lib",
+)

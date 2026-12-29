@@ -1,0 +1,7 @@
+/bazel-*
+/rust-project.json
+/demo/bazel-*
+/demo/*.pb
+/demo/*.cx2
+
+.DS_Store

@@ -1,0 +1,10 @@
+build:lint --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect,@rules_rust//rust:defs.bzl%rustfmt_aspect
+build:lint --output_groups=+clippy_checks,+rustfmt_checks
+build:lint --@rules_rust//rust/settings:clippy_flag=-Dwarnings
+build:lint --@rules_rust//rust/settings:rustfmt.toml=//:rustfmt.toml
+
+
+# Xcode 27's strip step can misalign Mach-O LINKEDIT data in Rust proc macros.
+build --enable_platform_specific_config
+build:macos --@rules_rust//rust/settings:extra_exec_rustc_flag=-Cstrip=none
+build:macos --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=none

@@ -1,0 +1,47 @@
+load("@rules_proto//proto:defs.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_library_group")
+load("@rules_rust_prost//:defs.bzl", "rust_prost_library", "rust_prost_toolchain")
+
+proto_library(
+    name = "stardoc_schema",
+    srcs = ["src/main/protobuf/stardoc_output.proto"],
+    strip_import_prefix = "/proto",
+)
+
+proto_library(
+    name = "query_schema",
+    srcs = ["src/main/protobuf/build.proto"],
+    strip_import_prefix = "/proto",
+    visibility = ["//:__pkg__"],
+    deps = [":stardoc_schema"],
+)
+
+rust_prost_library(
+    name = "bazel_query_proto",
+    proto = ":query_schema",
+    visibility = [
+        "//:__pkg__",
+        "//examples:__pkg__",
+        "//tests:__pkg__",
+    ],
+)
+
+rust_library_group(
+    name = "prost_runtime",
+    deps = ["@crates//:prost"],
+)
+
+rust_prost_toolchain(
+    name = "prost_toolchain",
+    prost_plugin = "@crates//:protoc-gen-prost__protoc-gen-prost",
+    prost_runtime = ":prost_runtime",
+    prost_types = "@crates//:prost-types",
+    tonic_plugin_flag = "",
+
+)
+
+toolchain(
+    name = "toolchain",
+    toolchain = ":prost_toolchain",
+    toolchain_type = "@rules_rust_prost//:toolchain_type",
+)

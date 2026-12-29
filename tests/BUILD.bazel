@@ -1,0 +1,55 @@
+load("@rules_rust//rust:defs.bzl", "rust_test")
+
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import.rs"],
+    crate_root = "import.rs",
+    data = glob(["fixtures/*.pb"]),
+    edition = "2021",
+    deps = [
+        "//:bazel_graph_lib",
+        "//proto:bazel_query_proto",
+        "@crates//:prost",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "export_test",
+    size = "small",
+    srcs = ["export.rs"],
+    edition = "2021",
+    deps = [
+        "//:bazel_graph_lib",
+        "//proto:bazel_query_proto",
+        "@crates//:prost",
+        "@crates//:serde_json",
+    ],
+)
+
+rust_test(
+    name = "cli_test",
+    size = "small",
+    srcs = ["cli.rs"],
+    data = ["//:bazel_graph_cli"] + glob(["fixtures/*.pb"]),
+    edition = "2021",
+    env = {"BAZEL_GRAPH_BIN": "$(rlocationpath //:bazel_graph_cli)"},
+    deps = [
+        "@crates//:serde_json",
+        "@crates//:tempfile",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "transforms_test",
+    size = "small",
+    srcs = ["transforms.rs"],
+    edition = "2021",
+    deps = [
+        "//:bazel_graph_lib",
+        "//proto:bazel_query_proto",
+        "@crates//:prost",
+    ],
+)

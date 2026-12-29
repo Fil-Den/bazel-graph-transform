@@ -1,0 +1,17 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "main",
+    srcs = ["main.cc", "build_info.h"],
+    deps = [
+        "//lib:core",
+        "//lib:feature",
+        "@vendor//:helper",
+    ],
+)
+
+genrule(
+    name = "build_info",
+    outs = ["build_info.h"],
+    cmd = "echo '#define BUILD_INFO 1' > $@",
+)

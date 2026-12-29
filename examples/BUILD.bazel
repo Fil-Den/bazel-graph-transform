@@ -1,0 +1,19 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "convert",
+    srcs = ["convert.rs"],
+    edition = "2021",
+    deps = ["//:bazel_graph_lib"],
+)
+
+rust_binary(
+    name = "graph_benchmark",
+    srcs = ["graph_benchmark.rs"],
+    edition = "2021",
+    deps = [
+        "//:bazel_graph_lib",
+        "//proto:bazel_query_proto",
+        "@crates//:prost",
+    ],
+)

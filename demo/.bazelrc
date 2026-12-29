@@ -1,0 +1,3 @@
+# Keep the demo graph focused on the declared C++ dependencies.
+query --noimplicit_deps
+query --notool_deps
