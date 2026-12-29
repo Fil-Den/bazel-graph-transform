@@ -9,7 +9,7 @@ bazel_dep(name = "rules_rust", version = "0.64.0")
 bazel_dep(name = "rules_rust_prost", version = "0.64.0")
 
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
-rust.toolchain(edition = "2021", rustfmt_version = "1.91.1", versions = ["1.91.1"])
+rust.toolchain(edition = "2021", rustfmt_version = "1.101.0", versions = ["1.101.0"])
 use_repo(rust, "rust_toolchains")
 register_toolchains("@rust_toolchains//:all")
 register_toolchains("//proto:toolchain")
