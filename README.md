@@ -52,6 +52,9 @@ publishes the CX2 file after the entire conversion succeeds.
 | `keep-rule-classes=cc_binary,cc_library` | Keep rules of the listed classes. |
 | `exclude-rule-classes=genrule` | Remove rules of the listed classes. |
 | `keep-package=//lib` | Keep this package and its descendants in the specified repository. `//lib` matches `//lib/sub`. |
+| `exclude-by-prefix=//vendor` | Remove this package and its descendants in the specified repository. |
+| `merge-by-prefix=//lib` | Merge this package and its descendants into `package://lib`. Targets outside the subtree keep their identities. |
+| `merge-by-package-depth=3` | Group by repository and the first three package segments. For example, `//a/b/c/d/e:f` becomes `package://a/b/c`. Shorter package paths use their full path. Depth zero groups by repository. |
 | `deps=//app:main,5` | Follow outgoing edges up to the specified depth from the exact root label. |
 | `rdeps=//lib:core,5` | Follow incoming edges up to the specified depth from the exact root label. |
 | `group-by-package` | Group by repository and package. |
@@ -63,12 +66,14 @@ edges without reconnecting through it. Traversal uses breadth-first search,
 visits each reached node once, and accepts cycles. Depth zero keeps only the
 root, along with any self-edge on that root.
 
+Package prefixes match whole path segments within one repository. For example,
+`//lib` matches `//lib/sub`, and `@repo//lib` selects the subtree in `@repo`.
+
 Package aggregation drops edges within each group. It records counts and up to
-eight sorted member labels per group. Between two packages, the graph keeps one
-relationship per edge kind and records the number of original edges it
-represents. A package graph can be cyclic even when the target graph was
-acyclic. Filter rule classes before grouping when those classes determine which
-targets should contribute.
+eight sorted original member labels per group. Edges between resulting nodes
+are combined by direction and kind and retain their original counts. A package
+graph can be cyclic even when the target graph was acyclic. Filter rule classes
+before grouping when those classes determine which targets should contribute.
 
 Transitive reduction rejects cycles and any graph containing a generated-by
 edge. It preserves reachability and the original weights of retained edges. It

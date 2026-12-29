@@ -64,6 +64,10 @@ impl FromStr for PackagePrefix {
 }
 
 impl PackagePrefix {
+    pub(crate) fn package(&self) -> &str {
+        &self.package
+    }
+
     /// Check the exact repository and either the package itself or a descendant package.
     pub fn matches(&self, repository: Option<&str>, package: &str) -> bool {
         self.repository.as_deref() == repository

@@ -175,6 +175,11 @@ fn repeatable_transforms_run_in_argument_order_and_report_each_step() {
     let (nodes, stats) = run("group-by-package", "keep-rule-classes=cc_binary,cc_library");
     assert_eq!(nodes, 0);
     assert!(stats.find("group-by-package").unwrap() < stats.find("keep-rule-classes").unwrap());
+
+    let (nodes, _) = run("merge-by-prefix=//lib", "merge-by-package-depth=3");
+    assert_eq!(nodes, 4);
+    let (nodes, _) = run("merge-by-package-depth=3", "exclude-by-prefix=//lib");
+    assert_eq!(nodes, 3);
 }
 
 #[test]
@@ -187,6 +192,9 @@ fn invalid_transforms_and_missing_targets_leave_output_in_place() {
         ("exclude-kinds=invalid", "unknown node kind"),
         ("keep-rule-classes=", "nonempty"),
         ("keep-package=//lib:core", "invalid Bazel package"),
+        ("merge-by-prefix=//lib:core", "invalid Bazel package"),
+        ("exclude-by-prefix=", "invalid Bazel package"),
+        ("merge-by-package-depth=-1", "nonnegative integer"),
         ("deps=//app:main,-1", "nonnegative integer"),
         ("deps=app:main,0", "invalid Bazel label"),
         ("deps=//app:absent,0", "absent from the graph"),

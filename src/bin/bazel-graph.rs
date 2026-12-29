@@ -36,6 +36,9 @@ Transform specifications (repeat --transform to apply them in order)
   keep-rule-classes=cc_binary,cc_library
   exclude-rule-classes=genrule
   keep-package=//lib
+  exclude-by-prefix=//vendor
+  merge-by-prefix=//lib
+  merge-by-package-depth=3
   deps=//app:main,5
   rdeps=//lib:core,5
   group-by-package
@@ -200,6 +203,21 @@ impl std::str::FromStr for TransformSpec {
                     value
                         .parse()
                         .map_err(|error: bazel_graph::Error| error.to_string())?,
+                ),
+                "exclude-by-prefix" => Transform::ExcludeByPrefix(
+                    value
+                        .parse()
+                        .map_err(|error: bazel_graph::Error| error.to_string())?,
+                ),
+                "merge-by-prefix" => Transform::MergeByPrefix(
+                    value
+                        .parse()
+                        .map_err(|error: bazel_graph::Error| error.to_string())?,
+                ),
+                "merge-by-package-depth" => Transform::MergeByPackageDepth(
+                    value
+                        .parse()
+                        .map_err(|_| "package depth must be a nonnegative integer".to_owned())?,
                 ),
                 "deps" => parse_traversal(value, Direction::Dependencies)?,
                 "rdeps" => parse_traversal(value, Direction::Dependents)?,

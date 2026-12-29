@@ -89,6 +89,7 @@ fn filters_keep_induced_edges_and_isolated_nodes() {
         ),
         (Transform::KeepPackage("//lib".parse().unwrap()), 4, 3),
         (Transform::KeepPackage("@r//lib".parse().unwrap()), 1, 0),
+        (Transform::ExcludeByPrefix("//lib".parse().unwrap()), 2, 0),
     ];
     for (transform, nodes, edges) in cases {
         let mut filtered = original.clone();
@@ -219,6 +220,138 @@ fn aggregation_distinguishes_repositories_and_relationship_kinds() {
         Err(Error::UnsupportedReductionEdges)
     ));
     assert_invariants(&graph);
+}
+
+#[test]
+fn merging_a_prefix_preserves_outside_targets_and_redirects_edges() {
+    let mut graph = graph(
+        &[
+            ("//lib:base", "r", &["//lib/sub:deep", "//library:keep"]),
+            ("//lib/sub:deep", "r", &["//library:keep"]),
+            (
+                "//library:keep",
+                "r",
+                &[
+                    "//lib:base",
+                    "//lib/sub:deep",
+                    "//library:keep",
+                    "@r//lib:ext",
+                ],
+            ),
+            ("@r//lib:ext", "r", &[]),
+        ],
+        &[("//lib/sub:out", "//library:keep")],
+    );
+    let prefix = "//lib".parse().unwrap();
+    apply(&mut graph, &[Transform::MergeByPrefix(prefix)]).unwrap();
+    assert_eq!((graph.node_count(), graph.edge_count()), (3, 5));
+    let merged = graph.node("package://lib").unwrap();
+    assert_eq!(merged.package, "lib");
+    assert_eq!(merged.aggregate.as_ref().unwrap().member_count, 3);
+    assert_eq!(graph.node("//library:keep").unwrap().kind, NodeKind::Rule);
+    assert!(graph.node("@r//lib:ext").is_some());
+    let edges: BTreeMap<_, _> = graph
+        .edges()
+        .map(|edge| {
+            (
+                (
+                    edge.source.label.as_ref(),
+                    edge.target.label.as_ref(),
+                    edge.edge.kind,
+                ),
+                edge.edge.original_count,
+            )
+        })
+        .collect();
+    assert_eq!(
+        edges[&("package://lib", "//library:keep", EdgeKind::Dependency)],
+        2
+    );
+    assert_eq!(
+        edges[&("package://lib", "//library:keep", EdgeKind::GeneratedBy)],
+        1
+    );
+    assert_eq!(
+        edges[&("//library:keep", "package://lib", EdgeKind::Dependency)],
+        2
+    );
+    assert_eq!(
+        edges[&("//library:keep", "//library:keep", EdgeKind::Dependency)],
+        1
+    );
+    assert_invariants(&graph);
+
+    apply(
+        &mut graph,
+        &[Transform::ExcludeByPrefix("//lib".parse().unwrap())],
+    )
+    .unwrap();
+    assert!(graph.node("package://lib").is_none());
+    assert_eq!((graph.node_count(), graph.edge_count()), (2, 2));
+    assert_invariants(&graph);
+}
+
+#[test]
+fn merging_by_depth_preserves_provenance_from_earlier_merges() {
+    let original = graph(
+        &[
+            ("//a/b/c/d/e:f", "r", &["//a/b:short"]),
+            ("//a/b/c/d:g", "r", &["//a/b:short"]),
+            ("//a/b/c:h", "r", &["//a/b:short"]),
+            ("//a/b:short", "r", &[]),
+            ("@r//a/b/c/d:f", "r", &[]),
+            ("//:root", "r", &[]),
+        ],
+        &[],
+    );
+    let mut direct = original.clone();
+    let mut staged = original;
+    apply(
+        &mut staged,
+        &[Transform::MergeByPrefix("//a/b/c/d".parse().unwrap())],
+    )
+    .unwrap();
+    for graph in [&mut direct, &mut staged] {
+        apply(graph, &[Transform::MergeByPackageDepth(3)]).unwrap();
+        assert_eq!((graph.node_count(), graph.edge_count()), (4, 1));
+        let members = graph
+            .node("package://a/b/c")
+            .unwrap()
+            .aggregate
+            .as_ref()
+            .unwrap();
+        assert_eq!(members.member_count, 3);
+        assert_eq!(
+            members
+                .member_sample
+                .iter()
+                .map(AsRef::as_ref)
+                .collect::<Vec<&str>>(),
+            ["//a/b/c/d/e:f", "//a/b/c/d:g", "//a/b/c:h"]
+        );
+        assert!(graph.node("package:@r//a/b/c").is_some());
+        assert!(graph.node("package://").is_some());
+        let edge = graph.edges().next().unwrap();
+        assert_eq!(edge.source.label.as_ref(), "package://a/b/c");
+        assert_eq!(edge.target.label.as_ref(), "package://a/b");
+        assert_eq!(edge.edge.original_count, 3);
+        assert_invariants(graph);
+    }
+
+    apply(&mut staged, &[Transform::MergeByPackageDepth(0)]).unwrap();
+    assert_eq!((staged.node_count(), staged.edge_count()), (2, 0));
+    assert_eq!(
+        staged
+            .node("package://")
+            .unwrap()
+            .aggregate
+            .as_ref()
+            .unwrap()
+            .member_count,
+        5
+    );
+    assert!(staged.node("package:@r//").is_some());
+    assert_invariants(&staged);
 }
 
 #[test]

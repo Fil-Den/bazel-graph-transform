@@ -25,6 +25,12 @@ pub enum Transform {
     KeepRuleClasses(Vec<String>),
     ExcludeRuleClasses(Vec<String>),
     KeepPackage(PackagePrefix),
+    /// Remove nodes in a package subtree and their incident edges.
+    ExcludeByPrefix(PackagePrefix),
+    /// Replace a package subtree with one aggregate, retaining nodes outside it.
+    MergeByPrefix(PackagePrefix),
+    /// Group by repository and at most this many package segments. Zero groups by repository.
+    MergeByPackageDepth(usize),
     /// Keep the induced graph on nodes within `depth` steps from the exact root identity.
     Traverse {
         root: String,
@@ -72,6 +78,23 @@ pub fn apply(graph: &mut BazelGraph, transforms: &[Transform]) -> Result<(), Err
                 graph
                     .retain_nodes(|node| prefix.matches(node.repository.as_deref(), &node.package));
             }
+            Transform::ExcludeByPrefix(prefix) => {
+                graph.retain_nodes(|node| {
+                    !prefix.matches(node.repository.as_deref(), &node.package)
+                });
+            }
+            Transform::MergeByPrefix(prefix) => {
+                *graph = aggregate::merge(graph, |node| {
+                    prefix
+                        .matches(node.repository.as_deref(), &node.package)
+                        .then_some(prefix.package())
+                })?;
+            }
+            Transform::MergeByPackageDepth(depth) => {
+                *graph = aggregate::merge(graph, |node| {
+                    Some(aggregate::package_at_depth(&node.package, *depth))
+                })?;
+            }
             Transform::Traverse {
                 root,
                 depth,
@@ -79,7 +102,11 @@ pub fn apply(graph: &mut BazelGraph, transforms: &[Transform]) -> Result<(), Err
             } => {
                 traversal::retain_reachable(graph, root, *depth, *direction)?;
             }
-            Transform::GroupByPackage => aggregate::group_by_package(graph)?,
+            Transform::GroupByPackage => {
+                if graph.nodes().any(|node| node.kind != NodeKind::Aggregate) {
+                    *graph = aggregate::merge(graph, |node| Some(&node.package))?;
+                }
+            }
             Transform::TransitiveReduction => reduction::reduce(graph)?,
         }
     }
