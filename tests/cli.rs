@@ -225,3 +225,50 @@ fn invalid_transforms_and_missing_targets_leave_output_in_place() {
     assert!(String::from_utf8_lossy(&failure.stderr).contains("references absent target"));
     assert_eq!(fs::read_to_string(&output).unwrap(), "original");
 }
+
+#[test]
+fn cosmograph_exports_transformed_tables_to_a_new_directory() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("graph");
+    let run = |output: &std::path::Path| {
+        cli()
+            .arg("convert")
+            .arg(fixture("full.pb"))
+            .args([
+                "--format",
+                "cosmograph",
+                "--transform",
+                "keep-rule-classes=cc_binary,cc_library",
+                "--transform",
+                "group-by-package",
+                "--output",
+            ])
+            .arg(output)
+            .output()
+            .unwrap()
+    };
+    let output = run(&path);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stdout.is_empty());
+    let points = fs::read_to_string(path.join("points.csv")).unwrap();
+    let links = fs::read_to_string(path.join("links.csv")).unwrap();
+    assert_eq!(points.lines().count(), 5);
+    assert!(points
+        .contains("//lib,aggregate,,,lib,false,2,\"[\"\"//lib:core\"\",\"\"//lib:feature\"\"]\""));
+    assert_eq!(links.lines().count(), 4);
+    assert!(links.contains("//app,//lib,dependency,2\n"));
+
+    fs::write(path.join("points.csv"), "original").unwrap();
+    assert!(!run(&path).status.success());
+    assert_eq!(
+        fs::read_to_string(path.join("points.csv")).unwrap(),
+        "original"
+    );
+    let stdout = run(std::path::Path::new("-"));
+    assert!(!stdout.status.success());
+    assert!(String::from_utf8_lossy(&stdout.stderr).contains("output directory"));
+}

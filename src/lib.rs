@@ -1,4 +1,4 @@
-//! Import an unconfigured Bazel query graph, transform it, and write CX2.
+//! Import an unconfigured Bazel query graph, transform it, and write CX2 or Cosmograph CSV.
 //!
 //! ```no_run
 //! use bazel_graph::{BazelGraph, Cx2Options, ImportOptions};
@@ -21,7 +21,7 @@ mod label;
 pub mod transform;
 
 pub use error::Error;
-pub use export::Cx2Options;
+pub use export::{CosmographOptions, Cx2Options};
 pub use graph::{Aggregate, BazelGraph, Edge, EdgeKind, EdgeRef, Node, NodeKind};
 pub use import::{ImportOptions, ImportReport, MissingReference, MissingTargets};
 pub use label::{Label, PackagePrefix};

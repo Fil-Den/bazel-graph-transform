@@ -7,7 +7,7 @@ use std::{
 
 use bazel_graph::{
     transform::{self, Direction, Transform},
-    BazelGraph, Cx2Options, ImportOptions, Label, MissingTargets, NodeKind,
+    BazelGraph, CosmographOptions, Cx2Options, ImportOptions, Label, MissingTargets, NodeKind,
 };
 use clap::{Parser, Subcommand, ValueEnum};
 use tempfile::NamedTempFile;
@@ -15,7 +15,7 @@ use tempfile::NamedTempFile;
 #[derive(Parser)]
 #[command(
     version,
-    about = "Convert an unconfigured Bazel query graph to Cytoscape CX2"
+    about = "Convert an unconfigured Bazel query graph to Cytoscape CX2 or Cosmograph CSV"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -24,7 +24,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Read binary output from bazel query --output=proto and write CX2
+    /// Read binary output from bazel query --output=proto and export the graph
     Convert(Convert),
 }
 
@@ -56,7 +56,10 @@ Example
 struct Convert {
     /// Bazel QueryResult file. Use - for stdin.
     input: PathBuf,
-    /// CX2 output file. Use - for stdout.
+    /// Output format.
+    #[arg(long, value_enum, default_value_t = Format::Cx2)]
+    format: Format,
+    /// CX2 file (- for stdout) or new directory for Cosmograph points.csv and links.csv.
     #[arg(short, long)]
     output: PathBuf,
     /// Apply a transformation. Repeat to apply several in order. Defaults to no transforms.
@@ -71,6 +74,12 @@ struct Convert {
     /// Print graph and missing-reference counts to stderr.
     #[arg(long)]
     stats: bool,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Format {
+    Cx2,
+    Cosmograph,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -105,6 +114,9 @@ fn main() -> ExitCode {
 
 fn convert(args: Convert) -> Result<(), Box<dyn std::error::Error>> {
     let stream = Path::new("-");
+    if matches!(args.format, Format::Cosmograph) && args.output == stream {
+        return Err("Cosmograph requires an output directory for points.csv and links.csv".into());
+    }
     if args.input != stream && args.output != stream {
         reject_same_file(&args.input, &args.output)?;
     }
@@ -155,16 +167,24 @@ fn convert(args: Convert) -> Result<(), Box<dyn std::error::Error>> {
             );
         }
     }
-    let cx2 = Cx2Options {
-        include_locations: args.include_locations,
-    };
-    if args.output == stream {
-        let mut stdout = BufWriter::new(io::stdout().lock());
-        graph.write_cx2(&mut stdout, &cx2)?;
-        stdout.flush()?;
-    } else {
-        write_file(&args.output, &graph, &cx2)
-            .map_err(|error| format!("could not write {:?}: {error}", args.output))?;
+    let include_locations = args.include_locations;
+    match args.format {
+        Format::Cx2 => {
+            let options = Cx2Options { include_locations };
+            if args.output == stream {
+                let mut stdout = BufWriter::new(io::stdout().lock());
+                graph.write_cx2(&mut stdout, &options)?;
+                stdout.flush()?;
+            } else {
+                write_cx2_file(&args.output, &graph, &options)
+                    .map_err(|error| format!("could not write {:?}: {error}", args.output))?;
+            }
+        }
+        Format::Cosmograph => {
+            let options = CosmographOptions { include_locations };
+            write_cosmograph_dir(&args.output, &graph, &options)
+                .map_err(|error| format!("could not write {:?}: {error}", args.output))?;
+        }
     }
     Ok(())
 }
@@ -307,20 +327,44 @@ fn reject_same_file(input: &Path, output: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn write_file(
+fn write_cx2_file(
     path: &Path,
     graph: &BazelGraph,
     options: &Cx2Options,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let directory = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let mut temporary = NamedTempFile::new_in(directory)?;
+    let mut temporary = NamedTempFile::new_in(output_parent(path))?;
     let mut buffer = BufWriter::new(temporary.as_file_mut());
     graph.write_cx2(&mut buffer, options)?;
     buffer.flush()?;
     drop(buffer);
     temporary.persist(path).map_err(|error| error.error)?;
     Ok(())
+}
+
+fn output_parent(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+}
+
+fn write_cosmograph_dir(
+    path: &Path,
+    graph: &BazelGraph,
+    options: &CosmographOptions,
+) -> io::Result<()> {
+    if path.try_exists()? {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "choose a new directory for Cosmograph output",
+        ));
+    }
+    let temporary = tempfile::tempdir_in(output_parent(path))?;
+    {
+        let mut points = BufWriter::new(fs::File::create(temporary.path().join("points.csv"))?);
+        let mut links = BufWriter::new(fs::File::create(temporary.path().join("links.csv"))?);
+        graph.write_cosmograph(&mut points, &mut links, options)?;
+        points.flush()?;
+        links.flush()?;
+    }
+    fs::rename(temporary.path(), path)
 }

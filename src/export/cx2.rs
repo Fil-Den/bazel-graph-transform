@@ -1,10 +1,10 @@
 use std::io::Write;
 
-use petgraph::visit::{EdgeRef as _, IntoEdgeReferences, NodeIndexable};
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
-use crate::{graph::Index, BazelGraph, Edge, Error, Node};
+use super::{EdgeEntry, MemberSample};
+use crate::{graph::Index, BazelGraph, Error, Node};
 
 /// Controls which graph attributes are exported.
 #[derive(Clone, Debug, Default)]
@@ -16,24 +16,7 @@ pub struct Cx2Options {
 impl BazelGraph {
     /// Write a deterministic, unfragmented CX2 document to a writer.
     pub fn write_cx2(&self, writer: impl Write, options: &Cx2Options) -> Result<(), Error> {
-        let mut nodes: Vec<_> = self.inner.node_indices().collect();
-        nodes.sort_unstable_by(|&a, &b| self.inner[a].label.cmp(&self.inner[b].label));
-
-        let mut ids = vec![0; self.inner.node_bound()];
-        for (id, index) in nodes.iter().enumerate() {
-            ids[index.index()] = id;
-        }
-        let mut edges: Vec<_> = self
-            .inner
-            .edge_references()
-            .map(|edge| EdgeEntry {
-                s: ids[edge.source().index()],
-                t: ids[edge.target().index()],
-                edge: *edge.weight(),
-            })
-            .collect();
-        edges.sort_unstable_by_key(|edge| (edge.s, edge.t, edge.edge.kind));
-
+        let (nodes, edges) = self.ordered_graph();
         let declarations = [Declarations::new()];
         let document = (
             Descriptor {
@@ -228,20 +211,6 @@ impl<'a> NodeAttrs<'a> {
                 .map(|group| MemberSample(&group.member_sample)),
         }
     }
-}
-
-struct MemberSample<'a>(&'a [std::sync::Arc<str>]);
-
-impl Serialize for MemberSample<'_> {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(self.0.iter().map(|label| label.as_ref()))
-    }
-}
-
-struct EdgeEntry {
-    s: usize,
-    t: usize,
-    edge: Edge,
 }
 
 struct Edges<'a>(&'a [EdgeEntry]);
