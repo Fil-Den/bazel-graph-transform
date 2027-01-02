@@ -3,7 +3,8 @@
 > This project contains AI-generated code and is not production-ready.
 > It is intended solely as an example for an upcoming article (link to be added later).
 
-`bazel-graph` converts binary, unconfigured Bazel query results to Cytoscape CX2.
+`bazel-graph` converts binary, unconfigured Bazel query results to Cytoscape CX2
+(default) or [Cosmograph](https://cosmograph.app/) CSV.
 The Rust library exposes the directed graph and the same transformations used by
 the standalone CLI.
 
@@ -36,13 +37,38 @@ bazel build --repo_env=CARGO_BAZEL_REPIN=true //:bazel_graph_lib //:bazel_graph_
 Commit `MODULE.bazel.lock`, `Cargo.Bazel.lock` and `crate-universe.lock.json`
 alongside dependency changes. [Crate Universe for Bzlmod](https://bazelbuild.github.io/rules_rust/crate_universe_bzlmod.html)
 
+## Export to Cosmograph
+
+Choose a new output directory so the CLI can publish both CSV files together.
+For example, from a Bazel workspace with a target named `//app:main`, run
+
+```bash
+bazel query 'deps(//app:main)' --output=proto | \
+  bazel-graph convert - --format cosmograph --output app-graph
+```
+
+In Cosmograph, load `app-graph/points.csv` as points and `app-graph/links.csv`
+as links. Select `id` as the point identifier and `source` and `target` as the
+link endpoints. The IDs are Bazel labels, including repository qualifiers.
+
+- Points include isolated targets, kind, rule class, repository, package and
+  external status. Aggregates include a member count and a JSON array of
+  sample labels. Add `--include-locations` to include source locations, which
+  can expose absolute paths.
+- Links run from a target to its dependency or from a generated file to its
+  generating rule. Use `kind` to distinguish these relationships and
+  `original_count` to weight links after grouping.
+
+The Rust API accepts two writers via
+`graph.write_cosmograph(points, links, &CosmographOptions::default())`.
+
 ## Transformations
 
 The CLI applies `--transform` arguments in the given order. With no arguments
 it exports the imported graph. On the library side, `transform::apply` mutates
 the graph in place. Clone first if you need the original. If a later step fails,
 earlier successful steps remain applied to the library graph. The CLI only
-publishes the CX2 file after the entire conversion succeeds.
+publishes the output after the entire conversion succeeds.
 
 | Specification | Effect |
 | --- | --- |

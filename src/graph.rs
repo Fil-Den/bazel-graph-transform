@@ -46,7 +46,7 @@ pub enum NodeKind {
 }
 
 impl NodeKind {
-    /// Stable name used in the CLI and CX2 output.
+    /// Stable name used in the CLI and exports.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Rule => "rule",
@@ -68,7 +68,7 @@ pub enum EdgeKind {
 }
 
 impl EdgeKind {
-    /// Stable CX2 interaction name.
+    /// Stable interaction name.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Dependency => "dependency",
@@ -112,12 +112,12 @@ impl BazelGraph {
         self.index(label).map(|index| &self.inner[index])
     }
 
-    /// Iterate over nodes in internal order. CX2 export sorts by identity.
+    /// Iterate over nodes in internal order. Exporters sort by identity.
     pub fn nodes(&self) -> impl Iterator<Item = &Node> {
         self.inner.node_weights()
     }
 
-    /// Iterate over edges in internal order. CX2 export sorts by endpoint identities.
+    /// Iterate over edges in internal order. Exporters sort by endpoint identities.
     pub fn edges(&self) -> impl Iterator<Item = EdgeRef<'_>> {
         self.inner.edge_references().map(|edge| EdgeRef {
             source: &self.inner[edge.source()],

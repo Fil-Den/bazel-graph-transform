@@ -1,4 +1,4 @@
-use bazel_graph::{BazelGraph, Cx2Options, ImportOptions};
+use bazel_graph::{BazelGraph, CosmographOptions, Cx2Options, ImportOptions};
 use prost::Message;
 use query_schema::blaze_query::{target::Discriminator, GeneratedFile, QueryResult, Rule, Target};
 use serde_json::Value;
@@ -154,4 +154,79 @@ fn empty_graph_and_writer_errors() {
         graph.write_cx2(FailingWriter, &Cx2Options::default()),
         Err(bazel_graph::Error::Export(_))
     ));
+    let options = CosmographOptions::default();
+    assert!(graph
+        .write_cosmograph(FailingWriter, Vec::new(), &options)
+        .is_err());
+    assert!(graph
+        .write_cosmograph(Vec::new(), FailingWriter, &options)
+        .is_err());
+}
+
+fn cosmograph(graph: &BazelGraph, include_locations: bool) -> (String, String) {
+    let (mut points, mut links) = (Vec::new(), Vec::new());
+    graph
+        .write_cosmograph(
+            &mut points,
+            &mut links,
+            &CosmographOptions { include_locations },
+        )
+        .unwrap();
+    (
+        String::from_utf8(points).unwrap(),
+        String::from_utf8(links).unwrap(),
+    )
+}
+
+#[test]
+fn cosmograph_joins_links_to_sorted_point_labels() {
+    let tables = cosmograph(&graph(false), false);
+    assert_eq!(tables, cosmograph(&graph(true), false));
+    assert_eq!(
+        tables.0,
+        concat!(
+            "id,kind,rule_class,repository,package,is_external,member_count,member_sample\n",
+            "//a:isolated,rule,genrule,,a,false,,\n",
+            "//z:target,generated-file,,,z,false,,\n",
+            "@ext//app:main,rule,filegroup,@ext,app,true,,\n",
+        )
+    );
+    assert_eq!(
+        tables.1,
+        concat!(
+            "source,target,kind,original_count\n",
+            "//z:target,//a:isolated,generated-by,1\n",
+            "@ext//app:main,//a:isolated,dependency,1\n",
+            "@ext//app:main,//z:target,dependency,1\n",
+        )
+    );
+    let (located, links) = cosmograph(&graph(false), true);
+    assert!(located.ends_with("app,true,,,/private/BUILD:1:1\n"));
+    assert_eq!(links, tables.1);
+}
+
+#[test]
+fn cosmograph_escapes_isolated_points_and_multiline_locations() {
+    let query = QueryResult {
+        target: vec![Target {
+            r#type: Discriminator::Rule as i32,
+            rule: Some(Rule {
+                name: "//a:one,two".into(),
+                rule_class: "filegroup".into(),
+                location: Some("a\"b\r\nc".into()),
+                ..Rule::default()
+            }),
+            ..Target::default()
+        }],
+    };
+    let graph = BazelGraph::from_proto_bytes(&query.encode_to_vec(), &ImportOptions::default())
+        .unwrap()
+        .graph;
+    let (points, links) = cosmograph(&graph, true);
+    assert!(points.ends_with("\"//a:one,two\",rule,filegroup,,a,false,,,\"a\"\"b\r\nc\"\n"));
+    assert_eq!(links, "source,target,kind,original_count\n");
+    assert_eq!(
+        cosmograph(&BazelGraph::default(), true).0.lines().count(),
+        1
+    );
 }
